@@ -331,14 +331,14 @@
         }
 
         /* ============================================================
-           🎬 VIDEO SPLASH SCREEN (NEW)
+           🎬 ANIMATED LOGO SPLASH SCREEN
            ============================================================ */
         #appLoader {
             position: fixed;
             inset: 0;
             width: 100vw;
             height: 100vh;
-            background-color: #1e3c72;
+            background-color: #0a1628;
             z-index: 99999;
             display: flex;
             align-items: center;
@@ -346,15 +346,7 @@
             overflow: hidden;
             opacity: 1;
             visibility: visible;
-            transition: opacity 0.8s ease, visibility 0.8s ease;
-        }
-
-        #splashVideo {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            display: block;
-            pointer-events: none;
+            transition: opacity 0.6s ease, visibility 0.6s ease;
         }
 
         #appLoader.hidden-loader {
@@ -363,10 +355,29 @@
             pointer-events: none;
         }
 
-        /* App content starts invisible; fades in when splash ends */
+        @keyframes mgd-logo-pop-splash {
+            0%   { opacity: 0; transform: scale(0); }
+            60%  { opacity: 1; transform: scale(1.05); }
+            80%  { opacity: 1; transform: scale(0.98); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        .mgd-logo-anim {
+            width: 85%;
+            max-width: 400px;
+            height: auto;
+            animation: mgd-logo-pop-splash 1.2s cubic-bezier(.2,.7,.3,1.4) 1 both;
+            transform-origin: 50% 50%;
+            will-change: transform, opacity;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .mgd-logo-anim { animation: none; }
+        }
+
         #appContent {
             opacity: 0;
-            transition: opacity 0.8s ease;
+            transition: opacity 0.6s ease;
         }
         #appContent.visible {
             opacity: 1;
@@ -375,18 +386,16 @@
 </head>
 <body>
 
-    <!-- 🎬 SPLASH SCREEN (NEW) -->
+    <!-- 🎬 SPLASH SCREEN -->
     <div id="appLoader" aria-hidden="true">
-        <video
-            id="splashVideo"
-            src="./intro.mp4"
-            muted
-            playsinline
-            preload="auto"
-        ></video>
+        <img
+            class="mgd-logo-anim"
+            src="/icons/logo.png"
+            alt="Mbare Marketplace Logo"
+        >
     </div>
 
-    <!-- 🎬 APP CONTENT WRAPPER (NEW — wraps everything below) -->
+    <!-- 🎬 APP CONTENT WRAPPER -->
     <div id="appContent">
 
     <!-- ANIMATED BACKGROUND BUBBLES -->
@@ -1030,66 +1039,67 @@
         })();
     </script>
 
-    <!-- 🎬 SPLASH SCREEN SCRIPT (NEW) -->
+    <!-- 🎬 ANIMATED SPLASH SCRIPT (PWA-only) -->
     <script>
         (function () {
             'use strict';
 
             var loader = document.getElementById('appLoader');
-            var video  = document.getElementById('splashVideo');
             var appContent = document.getElementById('appContent');
             var finished = false;
-            var FALLBACK_MS = 8000; // safety: force-hide after 8s
+            
+            var MIN_VISIBLE_MS = 1200;
+            var MAX_VISIBLE_MS = 3000;
+            var startTime = Date.now();
+
+            function isPWA() {
+                return (
+                    window.matchMedia('(display-mode: standalone)').matches ||
+                    window.matchMedia('(display-mode: fullscreen)').matches ||
+                    window.matchMedia('(display-mode: minimal-ui)').matches ||
+                    window.navigator.standalone === true
+                );
+            }
 
             function hideLoader() {
                 if (finished) return;
                 finished = true;
-
+                
                 loader.classList.add('hidden-loader');
                 if (appContent) appContent.classList.add('visible');
-
+                
                 setTimeout(function () {
                     loader.style.display = 'none';
-                    try {
-                        video.pause();
-                        video.removeAttribute('src');
-                        video.load();
-                    } catch (e) { /* ignore */ }
-                }, 900);
+                }, 700);
             }
 
-            // Start playback (muted autoplay is allowed by all modern browsers)
-            var playPromise = video.play();
-            if (playPromise && typeof playPromise.catch === 'function') {
-                playPromise.catch(function () {
-                    console.warn('[Splash] Autoplay blocked — hiding loader.');
-                    hideLoader();
-                });
+            // If not running as a PWA (e.g., normal browser tab), skip the splash entirely
+            if (!isPWA()) {
+                loader.style.display = 'none';
+                if (appContent) appContent.classList.add('visible');
+                console.log('🌐 Browser tab — splash skipped.');
+                return;
             }
 
-            // Primary trigger: video finished
-            video.addEventListener('ended', hideLoader, { once: true });
+            console.log('📱 PWA launch — showing animated splash.');
 
-            // Error fallback
-            video.addEventListener('error', function () {
-                console.warn('[Splash] Video failed to load — hiding loader.');
-                hideLoader();
-            }, { once: true });
+            // Ensure minimum visible time
+            setTimeout(function () {
+                if (window.__appReady) hideLoader();
+            }, MIN_VISIBLE_MS);
 
-            // Time-based fallback (8s)
-            setTimeout(hideLoader, FALLBACK_MS);
+            // Hard safety ceiling
+            setTimeout(hideLoader, MAX_VISIBLE_MS);
 
-            // Belt-and-braces: if "ended" never fires, hide when near end
-            var nearEndCheck = setInterval(function () {
-                if (finished) { clearInterval(nearEndCheck); return; }
-                if (video.duration && video.currentTime >= video.duration - 0.25) {
-                    clearInterval(nearEndCheck);
+            // Let the rest of your app signal readiness by calling:
+            //   window.__signalAppReady()
+            window.__signalAppReady = function () {
+                window.__appReady = true;
+                var elapsed = Date.now() - startTime;
+                if (elapsed >= MIN_VISIBLE_MS) {
                     hideLoader();
                 }
-            }, 500);
-            setTimeout(function () { clearInterval(nearEndCheck); }, FALLBACK_MS + 2000);
-
-            console.log('✅ Splash screen initialised.');
+            };
         })();
     </script>
 
