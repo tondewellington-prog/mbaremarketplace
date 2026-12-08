@@ -329,9 +329,65 @@
         @media (max-width: 360px) {
             .product-card img { height: 100px; }
         }
+
+        /* ============================================================
+           🎬 VIDEO SPLASH SCREEN (NEW)
+           ============================================================ */
+        #appLoader {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            background-color: #1e3c72;
+            z-index: 99999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            opacity: 1;
+            visibility: visible;
+            transition: opacity 0.8s ease, visibility 0.8s ease;
+        }
+
+        #splashVideo {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            pointer-events: none;
+        }
+
+        #appLoader.hidden-loader {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        /* App content starts invisible; fades in when splash ends */
+        #appContent {
+            opacity: 0;
+            transition: opacity 0.8s ease;
+        }
+        #appContent.visible {
+            opacity: 1;
+        }
     </style>
 </head>
 <body>
+
+    <!-- 🎬 SPLASH SCREEN (NEW) -->
+    <div id="appLoader" aria-hidden="true">
+        <video
+            id="splashVideo"
+            src="./intro.mp4"
+            muted
+            playsinline
+            preload="auto"
+        ></video>
+    </div>
+
+    <!-- 🎬 APP CONTENT WRAPPER (NEW — wraps everything below) -->
+    <div id="appContent">
 
     <!-- ANIMATED BACKGROUND BUBBLES -->
     <div class="bubble-bg">
@@ -842,6 +898,9 @@
         <button class="ios-got-it-btn">Got it</button>
     </div>
 
+    </div>
+    <!-- 🎬 END APP CONTENT WRAPPER -->
+
     <!-- SCRIPTS -->
     <script src="api.js"></script>
     <script src="script.js"></script>
@@ -968,6 +1027,69 @@
                 console.log('✅ Carousel initialised.');
 
             }, 300);
+        })();
+    </script>
+
+    <!-- 🎬 SPLASH SCREEN SCRIPT (NEW) -->
+    <script>
+        (function () {
+            'use strict';
+
+            var loader = document.getElementById('appLoader');
+            var video  = document.getElementById('splashVideo');
+            var appContent = document.getElementById('appContent');
+            var finished = false;
+            var FALLBACK_MS = 8000; // safety: force-hide after 8s
+
+            function hideLoader() {
+                if (finished) return;
+                finished = true;
+
+                loader.classList.add('hidden-loader');
+                if (appContent) appContent.classList.add('visible');
+
+                setTimeout(function () {
+                    loader.style.display = 'none';
+                    try {
+                        video.pause();
+                        video.removeAttribute('src');
+                        video.load();
+                    } catch (e) { /* ignore */ }
+                }, 900);
+            }
+
+            // Start playback (muted autoplay is allowed by all modern browsers)
+            var playPromise = video.play();
+            if (playPromise && typeof playPromise.catch === 'function') {
+                playPromise.catch(function () {
+                    console.warn('[Splash] Autoplay blocked — hiding loader.');
+                    hideLoader();
+                });
+            }
+
+            // Primary trigger: video finished
+            video.addEventListener('ended', hideLoader, { once: true });
+
+            // Error fallback
+            video.addEventListener('error', function () {
+                console.warn('[Splash] Video failed to load — hiding loader.');
+                hideLoader();
+            }, { once: true });
+
+            // Time-based fallback (8s)
+            setTimeout(hideLoader, FALLBACK_MS);
+
+            // Belt-and-braces: if "ended" never fires, hide when near end
+            var nearEndCheck = setInterval(function () {
+                if (finished) { clearInterval(nearEndCheck); return; }
+                if (video.duration && video.currentTime >= video.duration - 0.25) {
+                    clearInterval(nearEndCheck);
+                    hideLoader();
+                }
+            }, 500);
+            setTimeout(function () { clearInterval(nearEndCheck); }, FALLBACK_MS + 2000);
+
+            console.log('✅ Splash screen initialised.');
         })();
     </script>
 
